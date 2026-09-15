@@ -10,7 +10,7 @@ Seonsu is a full-stack return-to-sport recovery platform for recreational athlet
 - **Runtime:** Cloudflare Workers-compatible server rendering and API routes
 - **Persistence:** Cloudflare D1 (SQLite) with Drizzle ORM and versioned migrations
 - **Validation:** Zod schemas at all API write boundaries
-- **Identity:** server-verified OpenAI Sites user headers; records are scoped by stable user ID
+- **Identity:** provider-independent server boundary; Cloudflare currently uses an explicit demo identity until Google OAuth is added
 - **Testing:** Node test runner for deterministic safety, scoring, and progression rules
 - **Agent interface:** WebMCP tools for read-only status and authenticated exercise completion
 
@@ -27,8 +27,20 @@ npm run typecheck
 npm test
 npm run db:generate
 npm run build
+npm run deploy
 npm start
 ```
+
+## Delivery
+
+`main` is connected to Cloudflare Workers Builds. Cloudflare runs `npm run build`
+and `npm run deploy`, applying versioned D1 migrations before publishing the
+Worker. GitHub Actions independently runs type checking, domain tests, linting,
+and a production build for every pull request and push to `main`.
+
+The production Worker currently sets `AUTH_MODE=demo` so the recovery flow can
+be exercised before Google OAuth is implemented. This mode must be replaced by
+authenticated sessions before storing real user recovery data.
 
 ## Product state
 

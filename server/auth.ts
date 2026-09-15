@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+
 export type ApiUser = { id: string; email: string; displayName: string };
 
 export function requireApiUser(request: Request): ApiUser {
@@ -10,7 +12,13 @@ export function requireApiUser(request: Request): ApiUser {
       : email;
     return { id, email, displayName };
   }
-  if (process.env.NODE_ENV !== "production") return { id: "local-demo-user", email: "jordan@seonsu.local", displayName: "Jordan Miles" };
+  if (env.AUTH_MODE === "demo" || process.env.NODE_ENV !== "production") {
+    return {
+      id: "seonsu-demo-user",
+      email: "athlete@demo.seonsu",
+      displayName: "Demo Athlete",
+    };
+  }
   throw new Response("Authentication required", { status: 401 });
 }
 

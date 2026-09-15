@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "seonsu",
+  "main": "vinext/server/fetch-handler",
+  "compatibility_date": "2026-09-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "seonsu-production",
+      "database_id": "1064635f-b129-41ef-a154-1e27cabe2f94",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "vars": {
+    "AUTH_MODE": "demo"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}
