@@ -13,7 +13,8 @@
     }
   ],
   "vars": {
-    "AUTH_MODE": "demo"
+    "AUTH_MODE": "demo",
+    "APP_ORIGIN": "https://seonsu.iqbalm-963.workers.dev"
   },
   "observability": {
     "enabled": true,

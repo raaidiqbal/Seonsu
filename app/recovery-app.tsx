@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Check, ChevronRight, Clipboard, Cloud, Database, HeartPulse, LoaderCircle, LockKeyhole, ShieldCheck, TrendingUp } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, Clipboard, Cloud, Database, HeartPulse, LoaderCircle, LockKeyhole, LogOut, ShieldCheck, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -32,21 +32,25 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 async function requestSnapshot(path: string, init?: RequestInit): Promise<Snapshot> {
   const response = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
-  const payload = await response.json() as Snapshot & { error?: string };
+  const payload = await response.json().catch(() => ({})) as Snapshot & { error?: string };
+  if (response.status === 401) throw new AuthRequiredError();
   if (!response.ok) throw new Error(payload.error ?? "The recovery service is unavailable.");
   return payload;
 }
 
+class AuthRequiredError extends Error {}
+
 export function RecoveryApp() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
   const [busy, setBusy] = useState("");
   const [pain, setPain] = useState(2);
   const [confidence, setConfidence] = useState(7);
   const [swelling, setSwelling] = useState<Swelling>("less");
   const [note, setNote] = useState("");
 
-  useEffect(() => { requestSnapshot("/api/v1/recovery").then(setData).catch((cause: Error) => setError(cause.message)); }, []);
+  useEffect(() => { requestSnapshot("/api/v1/recovery").then(setData).catch((cause: Error) => cause instanceof AuthRequiredError ? setAuthRequired(true) : setError(cause.message)); }, []);
   useEffect(() => {
     const context = (document as Document & { modelContext?: WebMcpContext }).modelContext;
     if (!context) return;
@@ -66,6 +70,7 @@ export function RecoveryApp() {
     finally { setBusy(""); }
   }
 
+  if (authRequired) return <SignIn />;
   if (error) return <main className="center-state"><div><ShieldCheck /><h1>Recovery service unavailable</h1><p>{error}</p><Button onClick={() => location.reload()}>Try again</Button></div></main>;
   if (!data || !phase) return <main className="center-state"><LoaderCircle className="spin" /><p>Connecting to your recovery record…</p></main>;
 
@@ -73,7 +78,7 @@ export function RecoveryApp() {
   const displayName = data.user.displayName.includes("@") ? data.user.displayName.split("@")[0] : data.user.displayName;
 
   return <div className="site-frame">
-    <header className="topbar"><div className="shell topbar-inner"><div className="brand"><span className="brand-mark">선</span><span><b>SEONSU</b><small>RETURN WITH PROOF</small></span></div><div className="identity"><Cloud size={15}/><span>Synced</span><b>{displayName.slice(0, 2).toUpperCase()}</b></div></div></header>
+    <header className="topbar"><div className="shell topbar-inner"><div className="brand"><span className="brand-mark">선</span><span><b>SEONSU</b><small>RETURN WITH PROOF</small></span></div><div className="identity"><Cloud size={15}/><span>Synced</span><b>{displayName.slice(0, 2).toUpperCase()}</b><button type="button" aria-label="Sign out" title="Sign out" onClick={() => fetch("/api/auth/logout", { method: "POST" }).finally(() => location.reload())}><LogOut size={15}/></button></div></div></header>
     <div className="phasebar"><div className="shell phases">{data.protocol.phases.map((item, index) => <div key={item.id} className={`phase-chip ${index < data.program.phaseIndex ? "complete" : index === data.program.phaseIndex ? "active" : "locked"}`}><span>0{index + 1}</span><b>{item.short}</b>{index < data.program.phaseIndex ? <Check size={15}/> : index > data.program.phaseIndex ? <LockKeyhole size={13}/> : null}</div>)}</div></div>
     <Tabs defaultValue="today" className="shell app-shell">
       <TabsList className="main-tabs"><TabsTrigger value="today">Today</TabsTrigger><TabsTrigger value="protocol">Protocol</TabsTrigger><TabsTrigger value="progress">Progress</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger></TabsList>
@@ -89,6 +94,13 @@ export function RecoveryApp() {
     <footer><div className="shell"><span>Seonsu prototype · Protocol {data.protocol.version}</span><span>Educational recovery guidance—not diagnosis or medical care.</span></div></footer><Toaster richColors position="bottom-right"/>
   </div>;
 }
+
+function SignIn() {
+  const authError = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("authError");
+  return <main className="auth-page"><section className="auth-card"><div className="brand auth-brand"><span className="brand-mark">선</span><span><b>SEONSU</b><small>RETURN WITH PROOF</small></span></div><p className="eyebrow">YOUR RECOVERY. YOUR RECORD.</p><h1>Return with proof.</h1><p>Sign in to keep your plan, exercise history, and recovery signals private and available on every device.</p>{authError ? <div className="auth-error">{authError}</div> : null}<a className="google-button" href="/api/auth/google"><GoogleMark/>Continue with Google</a><small>Secure authentication · Seven-day sessions · You can sign out anytime</small></section><aside className="auth-proof"><ShieldCheck/><p>Each athlete gets an isolated recovery record. Google shares your name and email only—Seonsu never receives your password.</p></aside></main>;
+}
+
+function GoogleMark() { return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.6 4.6 0 0 1-2 3v2.6h3.3c1.9-1.8 2.9-4.4 2.9-7.5Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.3l-3.3-2.6c-.9.6-2.1 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3v2.7A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14a6 6 0 0 1 0-4V7.3H3A10 10 0 0 0 3 16.7L6.4 14Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.8A9.7 9.7 0 0 0 3 7.3L6.4 10c.8-2.3 3-4.1 5.6-4.1Z"/></svg>; }
 
 function Metric({ label, value, suffix, children }: { label: string; value: number; suffix: string; children: React.ReactNode }) { return <div className="metric"><div><label>{label}</label><output>{value}<small>{suffix}</small></output></div>{children}</div>; }
 function PageHead({ eyebrow, title, copy }: { eyebrow: string; title: React.ReactNode; copy: string }) { return <div className="page-head"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{copy}</p></div>; }

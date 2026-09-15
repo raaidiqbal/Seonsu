@@ -10,7 +10,7 @@ Seonsu is a full-stack return-to-sport recovery platform for recreational athlet
 - **Runtime:** Cloudflare Workers-compatible server rendering and API routes
 - **Persistence:** Cloudflare D1 (SQLite) with Drizzle ORM and versioned migrations
 - **Validation:** Zod schemas at all API write boundaries
-- **Identity:** provider-independent server boundary; Cloudflare currently uses an explicit demo identity until Google OAuth is added
+- **Identity:** Google OpenID Connect, PKCE, verified ID tokens, and revocable D1-backed sessions
 - **Testing:** Node test runner for deterministic safety, scoring, and progression rules
 - **Agent interface:** WebMCP tools for read-only status and authenticated exercise completion
 
@@ -38,9 +38,18 @@ and `npm run deploy`, applying versioned D1 migrations before publishing the
 Worker. GitHub Actions independently runs type checking, domain tests, linting,
 and a production build for every pull request and push to `main`.
 
-The production Worker currently sets `AUTH_MODE=demo` so the recovery flow can
-be exercised before Google OAuth is implemented. This mode must be replaced by
-authenticated sessions before storing real user recovery data.
+The production Worker keeps `AUTH_MODE=demo` only until its Google credentials
+are configured. To activate real sign-in, create a Google OAuth **Web
+application** with this authorized redirect URI:
+
+```text
+https://seonsu.iqbalm-963.workers.dev/api/auth/callback/google
+```
+
+Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as encrypted Worker secrets,
+then change `AUTH_MODE` to `oauth`. Never commit either credential. Google ID
+tokens are verified against Google's rotating JWKS; opaque session tokens are
+hashed before D1 storage, expire after seven days, and are revoked on logout.
 
 ## Product state
 
