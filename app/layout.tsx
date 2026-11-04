@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Seonsu — Return with proof",
-  description: "A structured return-to-sport recovery companion for recreational athletes.",
+  title: "Seonsu — Structured recovery for athletes",
+  description: "A clear, evidence-informed path from rehab exercises back to your sport.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
