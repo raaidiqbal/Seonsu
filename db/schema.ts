@@ -28,6 +28,7 @@ export const recoveryPrograms = sqliteTable("recovery_programs", {
   area: text("area"),
   severity: text("severity"),
   duration: text("duration"),
+  sampleData: integer("sample_data", { mode: "boolean" }).notNull().default(false),
   phaseStartedAt: text("phase_started_at"),
   phaseIndex: integer("phase_index").notNull().default(1),
   startedAt: text("started_at").notNull(),

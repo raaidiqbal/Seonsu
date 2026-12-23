@@ -64,7 +64,7 @@ export async function getSessionUser(request: Request): Promise<ApiUser | null> 
 }
 
 export async function beginGoogleSignIn(request: Request): Promise<Response> {
-  if (!googleAuthAvailable()) return Response.json({ error: "Google sign-in is not configured." }, { status: 503 });
+  if (!googleAuthAvailable()) return authFailure("Google sign-in is temporarily unavailable.");
   const clientId = requireEnv("GOOGLE_CLIENT_ID", env.GOOGLE_CLIENT_ID);
   const state = randomToken(24);
   const verifier = randomToken(48);
@@ -90,6 +90,9 @@ export async function finishGoogleSignIn(request: Request): Promise<Response> {
   const expectedState = readCookie(request, STATE_COOKIE);
   const verifier = readCookie(request, VERIFIER_COOKIE);
   const nonce = readCookie(request, NONCE_COOKIE);
+  if (url.searchParams.has("error") && state && expectedState && constantTimeEqual(state, expectedState)) {
+    return authFailure("Google sign-in was cancelled or denied. Try again when ready.");
+  }
   if (!code || !state || !expectedState || !verifier || !nonce || !constantTimeEqual(state, expectedState)) {
     return authFailure("The sign-in request expired or could not be verified.");
   }
@@ -99,25 +102,30 @@ export async function finishGoogleSignIn(request: Request): Promise<Response> {
     const clientSecret = requireEnv("GOOGLE_CLIENT_SECRET", env.GOOGLE_CLIENT_SECRET);
     const tokenResponse = await fetch(GOOGLE_TOKEN_ENDPOINT, {
       method: "POST",
+      redirect: "error",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: `${appOrigin(request)}/api/auth/callback/google`, grant_type: "authorization_code", code_verifier: verifier }),
     });
     const tokens = await tokenResponse.json() as { id_token?: string; error?: string };
     if (!tokenResponse.ok || !tokens.id_token) throw new Error(tokens.error ?? "Google rejected the authorization code");
-    const { payload } = await jwtVerify(tokens.id_token, GOOGLE_JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: clientId, algorithms: ["RS256"] });
+    const { payload } = await jwtVerify(tokens.id_token, GOOGLE_JWKS, { issuer: ["https://accounts.google.com", "accounts.google.com"], audience: clientId, algorithms: ["RS256"], requiredClaims: ["exp", "iat", "sub", "nonce"] });
     if (payload.nonce !== nonce || !payload.sub || typeof payload.email !== "string" || payload.email_verified !== true) throw new Error("Google identity claims were incomplete or invalid");
     const user: ApiUser = { id: `google:${payload.sub}`, email: payload.email, displayName: typeof payload.name === "string" ? payload.name : payload.email };
     const sessionToken = randomToken(32);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
     const db = getDb();
-    await db.insert(users).values({ id: user.id, email: user.email, displayName: user.displayName }).onConflictDoUpdate({ target: users.id, set: { email: user.email, displayName: user.displayName, updatedAt: new Date().toISOString() } });
-    await db.insert(sessions).values({ id: await sha256(sessionToken), userId: user.id, expiresAt });
+    const priorToken = readCookie(request, SESSION_COOKIE);
+    await db.batch([
+      db.insert(users).values({ id: user.id, email: user.email, displayName: user.displayName }).onConflictDoUpdate({ target: users.id, set: { email: user.email, displayName: user.displayName, updatedAt: new Date().toISOString() } }),
+      db.insert(sessions).values({ id: await sha256(sessionToken), userId: user.id, expiresAt }),
+      ...(priorToken ? [db.delete(sessions).where(eq(sessions.id, await sha256(priorToken)))] : []),
+    ]);
     const headers = new Headers({ location: safeReturnTo(decodeCookie(readCookie(request, RETURN_TO_COOKIE))), "cache-control": "no-store" });
     appendCookie(headers, SESSION_COOKIE, sessionToken, SESSION_SECONDS);
     clearOAuthCookies(headers);
     return new Response(null, { status: 302, headers });
   } catch (error) {
-    console.error("Google sign-in failed", error instanceof Error ? error.message : "Unknown error");
+    console.error("Google sign-in failed", error instanceof Error ? error.name : "Unknown error");
     return authFailure("Google sign-in could not be completed.");
   }
 }
@@ -127,6 +135,7 @@ export async function signOut(request: Request): Promise<Response> {
   if (token) await getDb().delete(sessions).where(eq(sessions.id, await sha256(token)));
   const headers = new Headers({ "cache-control": "no-store" });
   appendCookie(headers, SESSION_COOKIE, "", 0);
+  clearOAuthCookies(headers);
   return new Response(null, { status: 204, headers });
 }
 
@@ -136,7 +145,7 @@ function safeReturnTo(value: string | null) {
   if (!value?.startsWith("/") || value.startsWith("//")) return "/dashboard";
   try {
     const parsed = new URL(value, "https://seonsu.local");
-    return parsed.origin === "https://seonsu.local" ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/dashboard";
+    return parsed.origin === "https://seonsu.local" && ["/", "/dashboard"].includes(parsed.pathname) ? parsed.pathname : "/dashboard";
   } catch { return "/dashboard"; }
 }
 function decodeCookie(value: string | null) { try { return value ? decodeURIComponent(value) : null; } catch { return null; } }

@@ -68,9 +68,12 @@ export default function Home() {
             <a href="#how">How it works</a>
             <a href="#protocol">The protocol</a>
           </nav>
-          <Link href="/dashboard" className="nav-cta">
-            Open the demo <ArrowRight className="size-4" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/dashboard#account" className="home-sign-in">Sign in</Link>
+            <Link href="/dashboard" className="nav-cta">
+              Open the demo <ArrowRight className="size-4" />
+            </Link>
+          </div>
         </div>
       </header>
 

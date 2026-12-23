@@ -40,7 +40,7 @@ and a production build for every pull request and push to `main`.
 
 The production Worker uses isolated, expiring browser sessions in `AUTH_MODE=demo`.
 The public demo is for fictional sample data, and each visitor starts with an
-empty program. New real-user recovery records are limited to the demo until clinical review.
+empty program. Google accounts can save their own fictional sample plans across devices; historical non-sample recovery records remain read-only until clinical review.
 To activate real sign-in, create a Google OAuth **Web
 application** with this authorized redirect URI:
 
@@ -48,8 +48,7 @@ application** with this authorized redirect URI:
 https://seonsu.iqbalm-963.workers.dev/api/auth/callback/google
 ```
 
-Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as encrypted Worker secrets,
-then change `AUTH_MODE` to `oauth`. Never commit either credential. Google ID
+Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as encrypted Worker runtime secrets under the Worker’s Settings > Variables and Secrets. The guest demo and Google sign-in coexist in `AUTH_MODE=demo`. Never commit either credential. Google ID
 tokens are verified against Google's rotating JWKS; opaque session tokens are
 hashed before D1 storage, expire after seven days, and are revoked on logout.
 

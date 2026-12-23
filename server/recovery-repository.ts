@@ -14,10 +14,8 @@ type Intake = {
   acknowledged: true;
 };
 
-function requireDemo(user: ApiUser) {
-  if (!isDemoUser(user)) {
-    throw new ApiProblem(403, "New recovery records are limited to the sample-data demo until clinical review.");
-  }
+function isSampleProgram(user: ApiUser, program: Program) {
+  return isDemoUser(user) || program.sampleData;
 }
 
 async function findProgram(user: ApiUser) {
@@ -38,9 +36,9 @@ function requireDate(date: string, program: Program, currentOnly = false) {
 }
 
 async function requireProgram(user: ApiUser) {
-  requireDemo(user);
   const program = await findProgram(user);
   if (!program) throw new ApiProblem(409, "Create a recovery plan first.");
+  if (!isSampleProgram(user, program)) throw new ApiProblem(403, "Historical recovery records are read-only pending clinical review.");
   return program;
 }
 
@@ -67,7 +65,7 @@ export async function snapshot(user: ApiUser) {
     isDemo: isDemoUser(user), authAvailable: googleAuthAvailable(), serverTime: new Date().toISOString(),
   };
   const program = await findProgram(user);
-  if (!program) return { ...metadata, profile: null, program: null, protocol: null, checkIns: [], completions: [], milestones: [], recoveryScore: null, canAdvance: false };
+  if (!program) return { ...metadata, isSample: true, profile: null, program: null, protocol: null, checkIns: [], completions: [], milestones: [], recoveryScore: null, canAdvance: false };
   const protocol = resolveProtocol(program);
   const [responses, completions, milestones] = await Promise.all([
     db.select().from(checkIns).where(eq(checkIns.programId, program.id)).orderBy(asc(checkIns.entryDate)),
@@ -83,15 +81,14 @@ export async function snapshot(user: ApiUser) {
   const latest = responses.at(-1);
   const fresh = latest?.entryDate === today() && (!program.phaseStartedAt || latest.updatedAt >= program.phaseStartedAt);
   return {
-    ...metadata, profile: profileFrom(program), program, protocol, checkIns: normalized, completions, milestones,
+    ...metadata, isSample: isSampleProgram(user, program), profile: profileFrom(program), program, protocol, checkIns: normalized, completions, milestones,
     recoveryScore: normalized.length ? recoveryScore(normalized) : null,
-    canAdvance: metadata.isDemo && program.phaseIndex < protocol.phases.length - 1 && Boolean(fresh) &&
+    canAdvance: isSampleProgram(user, program) && program.phaseIndex < protocol.phases.length - 1 && Boolean(fresh) &&
       canAdvance(completedGates, normalized.at(-1)),
   };
 }
 
 export async function createRecovery(user: ApiUser, input: Intake) {
-  requireDemo(user);
   const area = AREAS.find((item) => item.id === input.area);
   const injury = area?.injuries.find((item) => item.id === input.injury);
   const protocol = getProtocol(input.injury, input.sport, PROTOCOL_VERSION);
@@ -104,7 +101,7 @@ export async function createRecovery(user: ApiUser, input: Intake) {
   await db.insert(recoveryPrograms).values({
     id, userId: user.id, protocolId: protocol.id, protocolVersion: protocol.version,
     injury: injury.label, side: input.side, sport: input.sport, age: input.age,
-    area: input.area, severity: input.severity, duration: input.duration,
+    area: input.area, severity: input.severity, duration: input.duration, sampleData: true,
     phaseIndex: 0, startedAt: today(), phaseStartedAt: now, createdAt: now, updatedAt: now,
   }).onConflictDoNothing({ target: recoveryPrograms.userId });
   const program = await findProgram(user);
@@ -196,8 +193,9 @@ export async function updateDuration(user: ApiUser, duration: string) {
 }
 
 export async function resetDemo(user: ApiUser) {
-  requireDemo(user);
-  // Only this browser's sample-data program is removed; private and historical shared demo records are preserved.
-  await getDb().delete(recoveryPrograms).where(eq(recoveryPrograms.userId, user.id));
+  const program = await findProgram(user);
+  if (!program) return snapshot(user);
+  if (!isSampleProgram(user, program)) throw new ApiProblem(403, "Historical recovery records cannot be reset.");
+  await getDb().delete(recoveryPrograms).where(and(eq(recoveryPrograms.id, program.id), eq(recoveryPrograms.userId, user.id)));
   return snapshot(user);
 }

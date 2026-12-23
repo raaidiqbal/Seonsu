@@ -13,7 +13,7 @@ type Profile = {
 };
 type Snapshot = {
   user: { displayName: string; email: string };
-  isDemo: boolean; authAvailable: boolean; serverTime: string;
+  isDemo: boolean; isSample: boolean; authAvailable: boolean; serverTime: string;
   profile: Profile | null; program: { id: string; phaseIndex: number; protocolId: string; protocolVersion: string } | null;
   protocol: JeremyProtocol | null;
   checkIns: CheckIn[];
@@ -44,6 +44,11 @@ async function request(path = "", method = "GET", body?: unknown): Promise<Snaps
 function Brand() {
   return <Link href="/" className="jr-brand" aria-label="Seonsu home"><span>선수</span><b>SEONSU</b></Link>;
 }
+function GoogleSignIn({ guestHasPlan = false }: { guestHasPlan?: boolean }) {
+  return <a className="jr-secondary jr-google" href="/api/auth/google?returnTo=%2Fdashboard" onClick={event => {
+    if (guestHasPlan && !window.confirm("Sign in to your own account? Your temporary guest plan will not be transferred.")) event.preventDefault();
+  }}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.6 4.6 0 0 1-2 3v2.6h3.4c1.9-1.8 2.8-4.4 2.8-7.5Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.3l-3.3-2.6c-.9.6-2.1 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3v2.7A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14a6 6 0 0 1 0-4V7.3H3a10 10 0 0 0 0 9.4L6.4 14Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.8 9.8 0 0 0 3 7.3L6.4 10A5.9 5.9 0 0 1 12 5.9Z"/></svg>Sign in with Google</a>;
+}
 function Notice({ children, tone = "neutral", title }: { children: ReactNode; tone?: string; title?: string }) {
   return <div className={"jr-notice " + tone}>{title && <strong>{title}</strong>}<div>{children}</div></div>;
 }
@@ -64,7 +69,7 @@ const emptyIntake: Intake = { age: "", sport: "", area: "", injury: "", severity
 function Choices({ options, value, onPick }: { options: readonly ({ id: string; label: string; detail?: string })[]; value: string; onPick: (value: string) => void }) {
   return <div className="jr-choices">{options.map(option => <button key={option.id} type="button" aria-pressed={option.id === value} className={option.id === value ? "selected" : ""} onClick={() => onPick(option.id)}><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</button>)}</div>;
 }
-function Onboarding({ data, onDone, busy }: { data: Snapshot; onDone: (input: Intake) => void; busy: boolean }) {
+function Onboarding({ data, onDone, busy, signOut }: { data: Snapshot; onDone: (input: Intake) => void; busy: boolean; signOut: () => void }) {
   const [index, setIndex] = useState(0);
   const [intake, setIntake] = useState(emptyIntake);
   const area = AREAS.find(item => item.id === intake.area);
@@ -75,9 +80,10 @@ function Onboarding({ data, onDone, busy }: { data: Snapshot; onDone: (input: In
   }
   const plain = (values: readonly string[]) => values.map(value => ({ id: value, label: value }));
   return <div className="jr-onboard">
-    <Brand />
+    <div className="jr-topbar"><Brand />{!data.isDemo && <button className="jr-secondary" disabled={busy} onClick={signOut}>Sign out</button>}</div>
     <div className="jr-intro"><p className="jr-overline">INTERACTIVE RECOVERY DEMO</p><h1>Build a sample plan.</h1><p>Explore how Seonsu matches a fixed recovery protocol to an injury and sport. Use fictional answers only.</p></div>
-    {!data.isDemo ? <Notice title="Account access">New enrollment is reserved for the demo until clinical review is complete.</Notice> : <>
+    <section className="jr-card jr-account" id="account">{data.isDemo ? <><div><h2>Save your sample plan</h2><p>{data.authAvailable ? "Sign in to access your sample plan across devices. Guest progress is temporary." : "Google sign-in is currently unavailable. You can still explore as a guest."}</p></div>{data.authAvailable && <GoogleSignIn />}</> : <><h2>Signed in</h2><p className="jr-account-name">{data.user.displayName} · {data.user.email}</p><p>Your sample plan will be available when you sign in again.</p></>}</section>
+    <>
       <div className="jr-step-rail" aria-label={`Step ${index + 1} of ${steps.length}`}>{steps.map((step, i) => <span key={step} className={i <= index ? "filled" : ""} />)}</div>
       <p className="jr-overline">STEP {index + 1} OF {steps.length} · {steps[index]}</p>
       <section className="jr-card jr-question">
@@ -101,8 +107,7 @@ function Onboarding({ data, onDone, busy }: { data: Snapshot; onDone: (input: In
         </div>
       </section>
       <Safety />
-    </>}
-    {data.authAvailable && <a className="jr-secondary" href="/api/auth/google?returnTo=%2Fdashboard">Sign in with Google</a>}
+    </>
   </div>;
 }
 type Mutate = (path: string, method: string, body?: unknown) => Promise<boolean>;
@@ -116,7 +121,7 @@ function Daily({ data, phaseIndex, mutate, busy }: { data: Active; phaseIndex: n
   const [date, setDate] = useState(utcToday);
   const phase = data.protocol.phases[phaseIndex];
   const current = phaseIndex === data.program.phaseIndex;
-  const editable = data.isDemo && current && date === utcToday();
+  const editable = data.isSample && current && date === utcToday();
   const completed = new Set(data.completions.filter(item => item.completedDate === date).map(item => item.exerciseId));
   return <>
     {phaseIndex === 0 && <Context protocol={data.protocol} profile={data.profile} />}
@@ -148,11 +153,11 @@ function DailyCheckIn({ data, date, mutate, busy }: { data: Active; date: string
   }
   return <form className="jr-card jr-form" onSubmit={save}>
     <h2>How did the sample session feel?</h2>
-    <label className="jr-range"><span>Pain <b>{pain}/10</b></span><input aria-label="Pain level" type="range" min={0} max={10} value={pain} disabled={!data.isDemo} onChange={e => { setPain(Number(e.target.value)); setDirty(true); }} /></label>
-    <label className="jr-field">Swelling<select value={swelling} disabled={!data.isDemo} onChange={e => { setSwelling(e.target.value as Swelling); setDirty(true); }}><option value="less">Less</option><option value="same">Same</option><option value="more">More</option></select></label>
-    <label className="jr-range"><span>Movement confidence <b>{confidence}/10</b></span><input aria-label="Movement confidence" type="range" min={0} max={10} value={confidence} disabled={!data.isDemo} onChange={e => { setConfidence(Number(e.target.value)); setDirty(true); }} /></label>
-    <label className="jr-field">Optional fictional note<textarea value={note} maxLength={180} disabled={!data.isDemo} placeholder="e.g. today's sample session felt easier" onChange={e => { setNote(e.target.value); setDirty(true); }} /></label>
-    <button className="jr-primary" disabled={busy || !data.isDemo} type="submit">{busy ? "Saving…" : dirty ? "Save check-in" : "Saved ✓"}</button>
+    <label className="jr-range"><span>Pain <b>{pain}/10</b></span><input aria-label="Pain level" type="range" min={0} max={10} value={pain} disabled={!data.isSample} onChange={e => { setPain(Number(e.target.value)); setDirty(true); }} /></label>
+    <label className="jr-field">Swelling<select value={swelling} disabled={!data.isSample} onChange={e => { setSwelling(e.target.value as Swelling); setDirty(true); }}><option value="less">Less</option><option value="same">Same</option><option value="more">More</option></select></label>
+    <label className="jr-range"><span>Movement confidence <b>{confidence}/10</b></span><input aria-label="Movement confidence" type="range" min={0} max={10} value={confidence} disabled={!data.isSample} onChange={e => { setConfidence(Number(e.target.value)); setDirty(true); }} /></label>
+    <label className="jr-field">Optional fictional note<textarea value={note} maxLength={180} disabled={!data.isSample} placeholder="e.g. today's sample session felt easier" onChange={e => { setNote(e.target.value); setDirty(true); }} /></label>
+    <button className="jr-primary" disabled={busy || !data.isSample} type="submit">{busy ? "Saving…" : dirty ? "Save check-in" : "Saved ✓"}</button>
     {(pain >= 7 || swelling === "more") && <Notice tone="danger">This response would block progression and warrant professional guidance.</Notice>}
     {data.evaluation && !dirty && date === utcToday() && <Notice tone={data.evaluation.level === "stop" ? "danger" : "neutral"} title={data.evaluation.label}>{data.evaluation.message}</Notice>}
   </form>;
@@ -163,14 +168,14 @@ function Plan({ data, mutate, busy, onPhase }: { data: Active; mutate: Mutate; b
     <section className="jr-card"><p className="jr-overline">PROTOCOL {data.protocol.version} · DRAFT</p><h2>{data.protocol.title}</h2><p>{data.protocol.summary}</p>{data.protocol.outcome && <p><b>Outcome reference:</b> {data.protocol.outcome}</p>}{data.protocol.rule && <p><b>Draft response rule:</b> {data.protocol.rule}</p>}
     <details><summary>Evidence and research references</summary><p>{PROTOCOL_REVIEW_NOTICE}</p>{Object.entries(EV).map(([key, item]) => <p key={key}><strong>{item.label}</strong>{key === "S" ? " — cited directly in the prototype." : key === "C" ? " — exercise class supported; dose is draft." : " — no source found; illustrative draft."}</p>)}<ul>{data.protocol.sources.map(key => SOURCES[key] && <li key={key}><a target="_blank" rel="noreferrer" href={SOURCES[key].u}>{SOURCES[key].t} ↗</a></li>)}</ul></details></section>
     <Context protocol={data.protocol} profile={data.profile} />
-    <section className="jr-card"><label className="jr-field">Injury duration (sample)<select value={data.profile.duration ?? ""} disabled={busy || !data.isDemo} onChange={e => { if (e.target.value) void mutate("/profile", "PATCH", { duration: e.target.value }); }}><option value="">Choose duration</option>{DURATIONS.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label></section>
+    <section className="jr-card"><label className="jr-field">Injury duration (sample)<select value={data.profile.duration ?? ""} disabled={busy || !data.isSample} onChange={e => { if (e.target.value) void mutate("/profile", "PATCH", { duration: e.target.value }); }}><option value="">Choose duration</option>{DURATIONS.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label></section>
     {data.protocol.phases.map((phase, index) => {
       const current = index === phaseIndex;
       const completed = index < phaseIndex;
       return <section key={phase.id} className={"jr-card jr-plan-phase" + (current ? " active" : "")}>
         <header className="jr-section-header"><div><p className="jr-overline">PHASE {index + 1} · {completed ? "COMPLETE" : current ? "ACTIVE" : "LOCKED"}</p><h2>{phase.name}</h2><p>{phase.goal}</p></div><span className="jr-muted">{phase.weeks}</span></header>
         <details open={current || undefined}><summary>{phase.exercises.length} exercises</summary><ul>{phase.exercises.map(exercise => <li key={exercise.id}><strong>{exercise.name}</strong> · {exercise.dose}<Evidence exercise={exercise} /></li>)}</ul></details>
-        <h3>Milestones</h3><div className="jr-milestones">{phase.exit.map((label, i) => <label key={i}><input type="checkbox" checked={data.milestones.some(item => item.phaseIndex === index && item.milestoneIndex === i && item.completed)} disabled={!current || busy || !data.isDemo} onChange={e => void mutate("/milestones", "PATCH", { milestoneIndex: i, completed: e.target.checked, phaseIndex: index })} /><span>{label}</span></label>)}</div>
+        <h3>Milestones</h3><div className="jr-milestones">{phase.exit.map((label, i) => <label key={i}><input type="checkbox" checked={data.milestones.some(item => item.phaseIndex === index && item.milestoneIndex === i && item.completed)} disabled={!current || busy || !data.isSample} onChange={e => void mutate("/milestones", "PATCH", { milestoneIndex: i, completed: e.target.checked, phaseIndex: index })} /><span>{label}</span></label>)}</div>
         {current && index < data.protocol.phases.length - 1 && <><p className="jr-muted">The demo requires every milestone and a qualifying check-in today after starting this phase (pain ≤3, swelling not increased, confidence ≥7).</p><button className="jr-primary" disabled={!data.canAdvance || busy} onClick={async () => { if (await mutate("/advance", "POST", { phaseIndex: index })) onPhase(index + 1); }}>Advance to next phase <ArrowRight size={17} /></button></>}
         {current && index === data.protocol.phases.length - 1 && <Notice tone="amber" title="Final phase">Completing these sample milestones does not establish return-to-sport clearance. A qualified clinician should review actual readiness.</Notice>}
       </section>;
@@ -215,7 +220,7 @@ function Report({ data }: { data: Active }) {
   const phase = data.protocol.phases[data.program.phaseIndex];
   const recent = data.checkIns.slice(-7);
   const text = [
-    data.isDemo ? "SEONSU — SAMPLE RECOVERY REPORT" : "SEONSU — RECOVERY SUMMARY",
+    data.isSample ? "SEONSU — SAMPLE RECOVERY REPORT" : "SEONSU — RECOVERY SUMMARY",
     "Educational prototype · Draft content",
     "",
     `Program: ${data.protocol.title} · Version ${data.protocol.version}`,
@@ -236,12 +241,21 @@ export function JeremyRecoveryApp() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [authError, setAuthError] = useState("");
   const [tab, setTab] = useState("Today");
   const [viewPhase, setViewPhase] = useState<number | null>(null);
   const pending = useRef(false);
   useEffect(() => {
     let cancelled = false;
-    request().then(value => { if (!cancelled) setData(value); }).catch(cause => { if (!cancelled) setError(String(cause.message)); });
+    const url = new URL(window.location.href);
+    const showAuthError = url.searchParams.has("authError");
+    if (showAuthError) {
+      url.searchParams.delete("authError");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+    request().then(value => { if (!cancelled) setData(value); }).catch(cause => { if (!cancelled) setError(String(cause.message)); }).finally(() => {
+      if (!cancelled && showAuthError) setAuthError("Google sign-in could not be completed. Please try again.");
+    });
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
@@ -267,7 +281,7 @@ export function JeremyRecoveryApp() {
         setBusy(true);
         try {
           let value = await request();
-          if (!isActive(value) || !value.isDemo) throw new Error("An active sample plan is required.");
+          if (!isActive(value) || !value.isSample) throw new Error("An active sample plan is required.");
           const phase = value.program.phaseIndex;
           const valid = new Set(value.protocol.phases[phase].exercises.map(exercise => exercise.id));
           if (!exerciseIds.length || exerciseIds.some(id => !valid.has(id))) throw new Error("Choose exercise IDs from the active sample phase.");
@@ -290,19 +304,32 @@ export function JeremyRecoveryApp() {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Request failed"); return false; }
     finally { pending.current = false; setBusy(false); }
   };
+  async function signOut() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+      if (!response.ok) throw new Error("Could not sign out. Try again.");
+      window.location.replace("/dashboard");
+    } catch { setError("Could not sign out. Try again."); pending.current = false; setBusy(false); }
+  }
   return <div className="jr-app">
-    {!data ? <div className="jr-onboard"><Brand /><Notice title={error ? "Recovery service" : "Connecting to your recovery record…"}>{error ? <><p>{error}</p><button className="jr-secondary" onClick={() => location.reload()}>Try again</button> <a href="/api/auth/google?returnTo=%2Fdashboard">Sign in</a></> : "Loading your plan."}</Notice></div> : !isActive(data) ? <>
+    {authError && <div className="jr-shell jr-auth-error jr-error" role="alert">{authError}<button aria-label="Dismiss sign-in error" onClick={() => setAuthError("")}>×</button></div>}
+    {!data ? <div className="jr-onboard"><Brand /><Notice title={error ? "Recovery service" : "Connecting to your recovery record…"}>{error ? <><p>{error}</p><button className="jr-secondary" onClick={() => location.reload()}>Try again</button> <GoogleSignIn /></> : "Loading your plan."}</Notice></div> : !isActive(data) ? <>
       {error && <p className="jr-error" role="alert">{error}</p>}
-      <Onboarding data={data} busy={busy} onDone={input => { void mutate("/onboarding", "POST", input); }} />
+      <Onboarding data={data} busy={busy} signOut={signOut} onDone={input => { void mutate("/onboarding", "POST", input); }} />
     </> : <>
       <header className="jr-header"><div className="jr-shell">
-        <div className="jr-topbar"><Brand /><div className="jr-top-actions"><span className="jr-sync"><span /> Synced</span>{data.isDemo ? <button className="jr-secondary" disabled={busy} onClick={async () => { if (window.confirm("Reset this browser’s sample plan and its example records?") && await mutate("/reset", "POST")) { setTab("Today"); setViewPhase(null); } }}>New sample</button> : <button className="jr-secondary" onClick={async () => { const response = await fetch("/api/auth/logout", { method: "POST" }); if (response.ok) location.reload(); else setError("Could not sign out."); }}>Sign out</button>}</div></div>
-        <div className="jr-header-title"><span>{data.protocol.title} · {data.profile.sport}</span><span className="jr-badge">{data.isDemo ? "SAMPLE DATA" : "READ-ONLY"}</span></div>
+        <div className="jr-topbar"><Brand /><div className="jr-top-actions"><span className="jr-sync"><span /> Synced</span>{data.isSample && <button className="jr-secondary" disabled={busy} onClick={async () => { if (window.confirm("Reset your sample plan and its example records?") && await mutate("/reset", "POST")) { setTab("Today"); setViewPhase(null); } }}>New sample</button>}{data.isDemo ? data.authAvailable && <GoogleSignIn guestHasPlan /> : <button className="jr-secondary" disabled={busy} onClick={signOut}>Sign out</button>}</div></div>
+        <div className="jr-header-title"><span>{data.protocol.title} · {data.profile.sport}</span><span className="jr-badge">{data.isSample ? "SAMPLE DATA" : "READ-ONLY"}</span></div>
         <div className="jr-phase-rail" style={{ gridTemplateColumns: `repeat(${data.protocol.phases.length}, minmax(0,1fr))` }}>{data.protocol.phases.map((phase, index) => <button key={phase.id} aria-pressed={(viewPhase ?? data.program.phaseIndex) === index} className={index === data.program.phaseIndex ? "current" : index < data.program.phaseIndex ? "done" : ""} onClick={() => { setTab("Today"); setViewPhase(index); }}><span />{index + 1}. {phase.name}{index > data.program.phaseIndex && <LockKeyhole size={11} />}</button>)}</div>
         <nav className="jr-tabs" aria-label="Recovery sections">{["Today", "Plan", "Progress", "Report"].map(value => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "active" : ""} onClick={() => { setTab(value); if (value === "Today") setViewPhase(null); }}>{value}</button>)}</nav>
       </div></header>
       <main className="jr-shell jr-main">
-        <Notice tone="amber" title={data.isDemo ? "Educational demo · sample information only" : "Educational draft · read-only"}>{PROTOCOL_REVIEW_NOTICE}</Notice>
+        <Notice tone="amber" title={data.isSample ? "Educational demo · sample information only" : "Educational draft · read-only"}>{PROTOCOL_REVIEW_NOTICE}</Notice>
+        {!data.isDemo && <p className="jr-account-name">Signed in as {data.user.displayName}</p>}
         {error && <div className="jr-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
         {tab === "Today" && <Daily data={data} phaseIndex={viewPhase ?? data.program.phaseIndex} mutate={mutate} busy={busy} />}
         {tab === "Plan" && <Plan data={data} mutate={mutate} busy={busy} onPhase={index => { setViewPhase(index); }} />}
