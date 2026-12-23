@@ -12,6 +12,7 @@ const VERIFIER_COOKIE = "__Host-seonsu-oauth-verifier";
 const NONCE_COOKIE = "__Host-seonsu-oauth-nonce";
 const RETURN_TO_COOKIE = "__Host-seonsu-oauth-return";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
+const DEMO_SESSION_SECONDS = 60 * 60 * 24 * 7;
 const TRANSACTION_SECONDS = 60 * 10;
 const GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -19,15 +20,36 @@ const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth
 
 export async function requireApiUser(request: Request): Promise<ApiUser> {
   const sessionUser = await getSessionUser(request);
-  if (sessionUser) return sessionUser;
-  if (env.AUTH_MODE === "demo" || process.env.NODE_ENV !== "production") {
-    return {
-      id: "seonsu-demo-user",
-      email: "athlete@demo.seonsu",
-      displayName: "Demo Athlete",
-    };
-  }
-  throw new Response("Authentication required", { status: 401 });
+  if (sessionUser && (!isDemoUser(sessionUser) || env.AUTH_MODE === "demo")) return sessionUser;
+  throw new Response(JSON.stringify({ error: "Authentication or demo session required. Reload to continue." }), {
+    status: 401, headers: { "content-type": "application/json", "cache-control": "private, no-store" },
+  });
+}
+
+export function isDemoUser(user: ApiUser): boolean { return user.id.startsWith("demo:"); }
+
+export function googleAuthAvailable(): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+}
+
+// An anonymous visitor receives a unique server-side account, never a shared record.
+// Only GET /recovery can create a demo session; writes require an existing cookie.
+export async function getOrStartDemoSession(request: Request): Promise<{ user: ApiUser; headers: Headers }> {
+  const headers = new Headers({ "cache-control": "private, no-store" });
+  const existing = await getSessionUser(request);
+  if (existing && (!isDemoUser(existing) || env.AUTH_MODE === "demo")) return { user: existing, headers };
+  if (env.AUTH_MODE !== "demo") return { user: await requireApiUser(request), headers };
+  const id = `demo:${crypto.randomUUID()}`;
+  const user = { id, email: "", displayName: "Demo Athlete" };
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + DEMO_SESSION_SECONDS * 1000).toISOString();
+  const db = getDb();
+  await db.batch([
+    db.insert(users).values(user),
+    db.insert(sessions).values({ id: await sha256(token), userId: id, expiresAt }),
+  ]);
+  appendCookie(headers, SESSION_COOKIE, token, DEMO_SESSION_SECONDS);
+  return { user, headers };
 }
 
 export async function getSessionUser(request: Request): Promise<ApiUser | null> {
@@ -42,6 +64,7 @@ export async function getSessionUser(request: Request): Promise<ApiUser | null> 
 }
 
 export async function beginGoogleSignIn(request: Request): Promise<Response> {
+  if (!googleAuthAvailable()) return Response.json({ error: "Google sign-in is not configured." }, { status: 503 });
   const clientId = requireEnv("GOOGLE_CLIENT_ID", env.GOOGLE_CLIENT_ID);
   const state = randomToken(24);
   const verifier = randomToken(48);
@@ -110,11 +133,11 @@ export async function signOut(request: Request): Promise<Response> {
 function appOrigin(request: Request) { return (env.APP_ORIGIN ?? new URL(request.url).origin).replace(/\/$/, ""); }
 function requireEnv(name: string, value?: string) { if (!value) throw new Error(`${name} is not configured`); return value; }
 function safeReturnTo(value: string | null) {
-  if (!value?.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value?.startsWith("/") || value.startsWith("//")) return "/dashboard";
   try {
     const parsed = new URL(value, "https://seonsu.local");
-    return parsed.origin === "https://seonsu.local" ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/";
-  } catch { return "/"; }
+    return parsed.origin === "https://seonsu.local" ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/dashboard";
+  } catch { return "/dashboard"; }
 }
 function decodeCookie(value: string | null) { try { return value ? decodeURIComponent(value) : null; } catch { return null; } }
 function randomToken(bytes: number) { const value = new Uint8Array(bytes); crypto.getRandomValues(value); return base64Url(value); }
@@ -124,4 +147,4 @@ function constantTimeEqual(left: string, right: string) { if (left.length !== ri
 function readCookie(request: Request, name: string) { for (const part of (request.headers.get("cookie") ?? "").split(";")) { const [key, ...rest] = part.trim().split("="); if (key === name) return rest.join("="); } return null; }
 function appendCookie(headers: Headers, name: string, value: string, maxAge: number) { headers.append("set-cookie", `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`); }
 function clearOAuthCookies(headers: Headers) { for (const name of [STATE_COOKIE, VERIFIER_COOKIE, NONCE_COOKIE, RETURN_TO_COOKIE]) appendCookie(headers, name, "", 0); }
-function authFailure(message: string) { const headers = new Headers({ location: `/?authError=${encodeURIComponent(message)}`, "cache-control": "no-store" }); clearOAuthCookies(headers); return new Response(null, { status: 302, headers }); }
+function authFailure(message: string) { const headers = new Headers({ location: `/dashboard?authError=${encodeURIComponent(message)}`, "cache-control": "no-store" }); clearOAuthCookies(headers); return new Response(null, { status: 302, headers }); }

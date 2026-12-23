@@ -14,7 +14,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply seonsu-production --remote",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
-    "test": "node --experimental-strip-types tests/domain.test.ts",
+    "test": "node --experimental-strip-types --test tests/domain.test.ts tests/protocols.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

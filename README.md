@@ -16,7 +16,7 @@ Seonsu is a full-stack return-to-sport recovery platform for recreational athlet
 
 ## Backend design
 
-The versioned `/api/v1` surface exposes recovery snapshots, check-ins, exercise completion, milestone completion, phase advancement, and health status. Route handlers validate payloads and user identity before repository operations. The repository owns idempotent upserts, authorization scoping, progression enforcement, seed creation, and append-only audit events.
+The versioned `/api/v1` surface exposes onboarding, recovery snapshots, check-ins, exercise completion, milestone completion, phase advancement, and health status. Route handlers validate payloads and user identity before repository operations. The repository owns idempotent onboarding, authorization scoping, immutable protocol lookup, conditional progression, and audit events.
 
 The normalized database model contains users, recovery programs, daily check-ins, exercise completions, milestone completions, and audit events. Unique and query-specific indexes support the dashboard access patterns without redundant indexing.
 
@@ -38,8 +38,10 @@ and `npm run deploy`, applying versioned D1 migrations before publishing the
 Worker. GitHub Actions independently runs type checking, domain tests, linting,
 and a production build for every pull request and push to `main`.
 
-The production Worker keeps `AUTH_MODE=demo` only until its Google credentials
-are configured. To activate real sign-in, create a Google OAuth **Web
+The production Worker uses isolated, expiring browser sessions in `AUTH_MODE=demo`.
+The public demo is for fictional sample data, and each visitor starts with an
+empty program. New real-user recovery records are limited to the demo until clinical review.
+To activate real sign-in, create a Google OAuth **Web
 application** with this authorized redirect URI:
 
 ```text
@@ -53,4 +55,17 @@ hashed before D1 storage, expire after seven days, and are revoked on logout.
 
 ## Product state
 
-The current release supports one adult lateral-ankle-sprain pathway for basketball. It is intentionally narrow so the protocol and safety model remain inspectable. Additional injuries should be added only after content review and protocol versioning decisions.
+The current release integrates Jeremy's seven draft injury protocols, 23 phases,
+88 exercises, and nine sport mappings. Each new program is pinned to protocol
+version 2.0. Existing 1.0 ankle assignments keep their original exercises and
+identifiers. Evidence classifications are supplied with the draft; they do not
+imply medical endorsement. Streaks count logged days, including rest-day
+check-ins. The social community is planned for a later release.
+
+To smoke-test an isolated local Worker, apply local migrations, start the built
+Worker (use the emulator-supported compatibility date if the installed runtime
+requires it), then run:
+
+```bash
+node tests/worker-smoke.mjs http://127.0.0.1:8787
+```

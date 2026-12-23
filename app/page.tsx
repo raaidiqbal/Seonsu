@@ -81,7 +81,7 @@ export default function Home() {
               <div className="hero-kicker"><span /> STRUCTURED RECOVERY FOR RECREATIONAL ATHLETES</div>
               <h1>Don’t guess your way back.</h1>
               <p className="hero-lede">
-                Seonsu turns evidence-informed rehab into one clear path—from the first careful movement to the moment you trust your body in sport again.
+                Explore structured recovery with seven draft injury protocols, nine sport options, and daily progress tracking.
               </p>
               <div className="mt-9 flex flex-wrap gap-3">
                 <Link href="/dashboard" className="hero-primary">
@@ -116,7 +116,7 @@ export default function Home() {
                 </div>
                 <div className="product-body">
                   <div>
-                    <p className="product-eyebrow">DAY 9 · PHASE 2 OF 4</p>
+                    <p className="product-eyebrow">SAMPLE DASHBOARD · PHASE 2 OF 4</p>
                     <h2>Build an ankle<br />you can trust.</h2>
                     <p className="product-copy">Controlled strength and balance. Finish the work, then log how the ankle responds.</p>
                     <div className="session-card">
@@ -205,11 +205,11 @@ export default function Home() {
                 <p className="section-label text-[#c7ff62]">THE PROTOCOL BACKBONE</p>
                 <h2>Consistent by design.<br />Personal through progress.</h2>
               </div>
-              <p>People with the same defined injury receive the same versioned pathway. Seonsu does not improvise a new workout every time you open it; it tracks how you respond to a stable plan.</p>
+              <p>Seven draft pathways cover the knee, ankle, wrist and hand, hip, and shoulder. The plan stays fixed to its assigned version, with sport-specific drills where provided and progress tracked over time.</p>
             </div>
             <div className="protocol-grid">
               <div className="protocol-map">
-                <div className="protocol-map-head"><span>LATERAL ANKLE RECOVERY</span><b>PROTOCOL 1.0</b></div>
+                <div className="protocol-map-head"><span>EXAMPLE · LATERAL ANKLE RECOVERY</span><b>PREVIEW</b></div>
                 {[
                   ["01", "Settle symptoms + restore motion", "Walk comfortably · swelling stable"],
                   ["02", "Rebuild strength + balance", "Calf capacity · dynamic control"],
@@ -222,7 +222,7 @@ export default function Home() {
                 ))}
               </div>
               <div className="protocol-principles">
-                <article><Sparkles /><div><h3>No daily AI roulette</h3><p>AI can explain the plan, but it does not invent exercises, doses, or clearance decisions.</p></div></article>
+                <article><Sparkles /><div><h3>Stay consistent</h3><p>Track logged-day streaks, including check-ins on rest days, and revisit your own recorded progress.</p></div></article>
                 <article><ShieldCheck /><div><h3>Safety is part of the product</h3><p>Red flags and worsening responses point the athlete toward professional evaluation.</p></div></article>
                 <article><Target /><div><h3>Dates do not unlock sport</h3><p>Milestones and sport-specific tests matter more than simply waiting for the calendar.</p></div></article>
               </div>
@@ -244,7 +244,7 @@ export default function Home() {
           <div className="home-shell text-center">
             <p className="section-label text-[#087451]">YOUR NEXT SESSION IS CLEAR</p>
             <h2>From “I tweaked something”<br />to “I’m ready again.”</h2>
-            <p>Explore the working recovery experience and see how a stable protocol becomes a daily plan.</p>
+            <p>Explore the sample recovery experience. The protocols are educational drafts awaiting clinician review. Please use fictional information in the demo.</p>
             <Link href="/dashboard" className="hero-primary mt-8">Open the Seonsu demo <ArrowRight /></Link>
           </div>
         </section>

@@ -1,7 +1,7 @@
-import { RecoveryApp } from "../recovery-app";
+import { JeremyRecoveryApp } from "../jeremy-recovery-app";
 
 export const dynamic = "force-dynamic";
 
 export default function Dashboard() {
-  return <RecoveryApp />;
+  return <JeremyRecoveryApp />;
 }
